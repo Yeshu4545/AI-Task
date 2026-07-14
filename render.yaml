@@ -1,0 +1,28 @@
+services:
+  - type: web_service
+    name: ai-task-backend
+    env: docker
+    plan: free
+    dockerfilePath: app/backend/Dockerfile
+    startCommand: node server.js
+    autoDeploy: true
+    envVars:
+      - key: MONGO_URI
+        sync: false
+      - key: REDIS_URL
+        sync: false
+      - key: JWT_SECRET
+        sync: false
+
+  - type: background_worker
+    name: ai-task-worker
+    env: docker
+    plan: free
+    dockerfilePath: app/worker/Dockerfile
+    startCommand: py worker.py
+    autoDeploy: true
+    envVars:
+      - key: MONGO_URI
+        sync: false
+      - key: REDIS_URL
+        sync: false
