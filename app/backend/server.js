@@ -7,6 +7,7 @@ const rateLimit = require('express-rate-limit');
 const path = require('path');
 const fs = require('fs');
 const dotenv = require('dotenv');
+const { launchWorker } = require('./src/utils/worker');
 
 const envCandidates = [path.resolve(__dirname, '.env'), path.resolve(__dirname, '..', '.env')];
 for (const candidate of envCandidates) {
@@ -55,6 +56,7 @@ async function start() {
     console.error('MongoDB connection failed:', error.message);
   }
 
+  launchWorker();
   app.listen(PORT, () => console.log(`Server listening on port ${PORT}`));
 }
 
