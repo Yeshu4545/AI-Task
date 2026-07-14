@@ -1,0 +1,82 @@
+name: CI/CD
+on:
+  push:
+    branches: [main]
+jobs:
+  build-and-publish:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: 20
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - name: Lint frontend
+        run: |
+          cd app/frontend
+          npm ci
+          npm run build
+
+      - name: Lint backend
+        run: |
+          cd app/backend
+          npm ci --omit=dev
+
+      - name: Lint worker syntax
+        run: |
+          python -m compileall app/worker/worker.py
+
+      - name: Log in to Docker Hub
+        uses: docker/login-action@v3
+        with:
+          username: ${{ secrets.DOCKERHUB_USERNAME }}
+          password: ${{ secrets.DOCKERHUB_TOKEN }}
+
+      - name: Build and push backend image
+        uses: docker/build-push-action@v6
+        with:
+          context: ./app/backend
+          push: true
+          tags: ${{ secrets.DOCKERHUB_USERNAME }}/ai-task-backend:${{ github.sha }}
+
+      - name: Build and push frontend image
+        uses: docker/build-push-action@v6
+        with:
+          context: ./app/frontend
+          push: true
+          tags: ${{ secrets.DOCKERHUB_USERNAME }}/ai-task-frontend:${{ github.sha }}
+
+      - name: Build and push worker image
+        uses: docker/build-push-action@v6
+        with:
+          context: ./app/worker
+          push: true
+          tags: ${{ secrets.DOCKERHUB_USERNAME }}/ai-task-worker:${{ github.sha }}
+
+      - name: Update infrastructure repository manifests
+        run: |
+          mkdir -p infra-repo/k8s
+          python - <<'PY'
+          import os, pathlib
+          username = os.getenv('DOCKERHUB_USERNAME', 'your-dockerhub-username')
+          tag = os.getenv('GITHUB_SHA', 'latest')
+          files = [
+              pathlib.Path('infra-repo/k8s/backend.yaml'),
+              pathlib.Path('infra-repo/k8s/frontend.yaml'),
+              pathlib.Path('infra-repo/k8s/worker.yaml'),
+          ]
+          for path in files:
+              if not path.exists():
+                  continue
+              text = path.read_text()
+              text = text.replace('your-dockerhub-username', username)
+              text = text.replace(':latest', f':{tag}')
+              path.write_text(text)
+          PY
